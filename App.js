@@ -28,7 +28,8 @@ const C = {
   amber: '#FBBF24',
 };
 
-const emptyPlan = () => DAYS.map(() => ({ planned: null, done: false, distance: null, minutes: null }));
+const emptyPlan = () =>
+  DAYS.map(() => ({ planned: null, done: false, distance: null, minutes: null, runId: null }));
 
 // Monday = 0 ... Sunday = 6
 const todayIndex = () => (new Date().getDay() + 6) % 7;
@@ -46,11 +47,56 @@ const num = (v) => {
   return isNaN(n) ? null : n;
 };
 
+const pad2 = (n) => String(n).padStart(2, '0');
+
+// minutes (decimal) -> "HH:MM:SS"
+const fmtTime = (minutes) => {
+  const total = Math.round(minutes * 60);
+  return `${pad2(Math.floor(total / 3600))}:${pad2(Math.floor((total % 3600) / 60))}:${pad2(total % 60)}`;
+};
+
+// "HH:MM:SS" -> minutes (decimal), or null if invalid or zero
+const parseTime = (str) => {
+  const m = /^(\d{2}):(\d{2}):(\d{2})$/.exec(str);
+  if (!m) return null;
+  const h = +m[1];
+  const min = +m[2];
+  const sec = +m[3];
+  if (min > 59 || sec > 59) return null;
+  const total = h * 3600 + min * 60 + sec;
+  return total > 0 ? total / 60 : null;
+};
+
+// Keeps only digits and adds the colons while typing: 283000 -> 28:30:00
+const maskTime = (text) => {
+  const d = text.replace(/\D/g, '').slice(0, 6);
+  return d.replace(/^(\d{2})(\d)/, '$1:$2').replace(/^(\d{2}:\d{2})(\d)/, '$1:$2');
+};
+
+// Returns a warning message if the time is not a valid HH:MM:SS, otherwise null
+const timeError = (str) => {
+  if (str === '') return null;
+  if (!/^\d{2}:\d{2}:\d{2}$/.test(str)) return 'Time must be in HH:MM:SS format, e.g. 00:28:30';
+  if (+str.slice(3, 5) > 59 || +str.slice(6, 8) > 59) return 'Minutes and seconds must be 59 or less';
+  if (parseTime(str) == null) return 'Time must be greater than 00:00:00';
+  return null;
+};
+
+// Is this plan day showing this run? (runs saved before v1.1 have no runId, so match by values)
+const isLinked = (x, i, run) =>
+  x.done &&
+  (x.runId === run.id ||
+    (x.runId == null &&
+      DAYS[i] === run.day &&
+      x.distance === run.distance &&
+      x.minutes === run.minutes &&
+      Date.now() - new Date(run.date).getTime() < 7 * 24 * 60 * 60 * 1000));
+
 export default function App() {
   const [plan, setPlan] = useState(emptyPlan());
   const [history, setHistory] = useState([]);
   const [loaded, setLoaded] = useState(false);
-  const [modal, setModal] = useState(null); // { type: 'plan' | 'log', day }
+  const [modal, setModal] = useState(null); // { type: 'plan' | 'log', day } or { type: 'edit' | 'delete', runId }
   const [distInput, setDistInput] = useState('');
   const [timeInput, setTimeInput] = useState('');
 
@@ -106,6 +152,28 @@ export default function App() {
     setModal({ type: 'log', day });
   };
 
+  const openEdit = (r) => {
+    setDistInput(String(r.distance));
+    setTimeInput(fmtTime(r.minutes));
+    setModal({ type: 'edit', runId: r.id });
+  };
+
+  const openDelete = (r) => setModal({ type: 'delete', runId: r.id });
+
+  const confirmDelete = () => {
+    const run = history.find((r) => r.id === modal.runId);
+    if (run) {
+      // if this run is still showing in this week's plan, reopen that day so it can be logged again
+      setPlan((p) =>
+        p.map((x, i) =>
+          isLinked(x, i, run) ? { ...x, done: false, distance: null, minutes: null, runId: null } : x
+        )
+      );
+      setHistory((h) => h.filter((r) => r.id !== run.id));
+    }
+    closeModal();
+  };
+
   const closeModal = () => setModal(null);
 
   const savePlan = () => {
@@ -123,8 +191,22 @@ export default function App() {
 
   const saveLog = () => {
     const d = num(distInput);
-    const t = num(timeInput);
-    if (!d || d <= 0 || !t || t <= 0) return;
+    const t = parseTime(timeInput);
+    if (!d || d <= 0 || !t) return;
+
+    if (modal.type === 'edit') {
+      const id = modal.runId;
+      const old = history.find((r) => r.id === id);
+      if (old) {
+        setPlan((p) =>
+          p.map((x, i) => (isLinked(x, i, old) ? { ...x, distance: d, minutes: t, runId: id } : x))
+        );
+        setHistory((h) => h.map((r) => (r.id === id ? { ...r, distance: d, minutes: t, pace: t / d } : r)));
+      }
+      closeModal();
+      return;
+    }
+
     const day = modal.day;
     const run = {
       id: String(Date.now()),
@@ -136,14 +218,16 @@ export default function App() {
     };
     setHistory((h) => [run, ...h]);
     setPlan((p) =>
-      p.map((x, i) => (i === day ? { ...x, done: true, distance: d, minutes: t } : x))
+      p.map((x, i) => (i === day ? { ...x, done: true, distance: d, minutes: t, runId: run.id } : x))
     );
     closeModal();
   };
 
   const newWeek = () => setPlan(emptyPlan());
 
-  const logValid = num(distInput) > 0 && num(timeInput) > 0;
+  const logValid = num(distInput) > 0 && parseTime(timeInput) != null;
+  const timeErr = timeError(timeInput);
+  const deleteRun = modal && modal.type === 'delete' ? history.find((r) => r.id === modal.runId) : null;
 
   return (
     <SafeAreaView style={s.safe}>
@@ -196,7 +280,7 @@ export default function App() {
                     </View>
                     {d.done ? (
                       <Text style={s.doneText}>
-                        ✓ {d.distance} km in {d.minutes} min · {fmtPace(d.minutes / d.distance)} /km
+                        ✓ {d.distance} km in {fmtTime(d.minutes)} · {fmtPace(d.minutes / d.distance)} /km
                       </Text>
                     ) : d.planned != null ? (
                       <Text style={s.plannedText}>Planned: {d.planned} km</Text>
@@ -240,15 +324,25 @@ export default function App() {
           ) : (
             history.map((r) => (
               <View key={r.id} style={s.runRow}>
-                <View>
-                  <Text style={s.runTitle}>{r.distance} km</Text>
-                  <Text style={s.muted}>
-                    {r.day} · {new Date(r.date).toLocaleDateString()}
-                  </Text>
+                <View style={s.runTop}>
+                  <View>
+                    <Text style={s.runTitle}>{r.distance} km</Text>
+                    <Text style={s.muted}>
+                      {r.day} · {new Date(r.date).toLocaleDateString()}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={s.runTitle}>{fmtPace(r.pace)} /km</Text>
+                    <Text style={s.muted}>{fmtTime(r.minutes)}</Text>
+                  </View>
                 </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={s.runTitle}>{fmtPace(r.pace)} /km</Text>
-                  <Text style={s.muted}>{r.minutes} min</Text>
+                <View style={s.runActions}>
+                  <TouchableOpacity style={s.ghostBtn} onPress={() => openEdit(r)}>
+                    <Text style={s.ghostBtnText}>Edit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={s.ghostBtn} onPress={() => openDelete(r)}>
+                    <Text style={[s.ghostBtnText, { color: '#F87171' }]}>Delete</Text>
+                  </TouchableOpacity>
                 </View>
               </View>
             ))
@@ -290,9 +384,9 @@ export default function App() {
               </>
             )}
 
-            {modal && modal.type === 'log' && (
+            {modal && (modal.type === 'log' || modal.type === 'edit') && (
               <>
-                <Text style={s.modalTitle}>How much did you run?</Text>
+                <Text style={s.modalTitle}>{modal.type === 'edit' ? 'Edit run' : 'How much did you run?'}</Text>
                 <Text style={s.label}>Distance (km)</Text>
                 <TextInput
                   style={s.input}
@@ -303,18 +397,24 @@ export default function App() {
                   placeholderTextColor={C.muted}
                   autoFocus
                 />
-                <Text style={s.label}>Time (minutes)</Text>
+                <Text style={s.label}>Time (HH:MM:SS)</Text>
                 <TextInput
-                  style={s.input}
+                  style={[s.input, timeErr && s.inputError]}
                   value={timeInput}
-                  onChangeText={setTimeInput}
-                  keyboardType="decimal-pad"
-                  placeholder="e.g. 28.5"
+                  onChangeText={(t) => setTimeInput(maskTime(t))}
+                  keyboardType="number-pad"
+                  placeholder="00:28:30"
                   placeholderTextColor={C.muted}
+                  maxLength={8}
                 />
+                {timeErr ? (
+                  <Text style={s.error}>⚠ {timeErr}</Text>
+                ) : (
+                  timeInput === '' && <Text style={s.hint}>Format: HH:MM:SS, e.g. 00:28:30</Text>
+                )}
                 {logValid && (
                   <Text style={s.preview}>
-                    Pace: {fmtPace(num(timeInput) / num(distInput))} /km
+                    Pace: {fmtPace(parseTime(timeInput) / num(distInput))} /km
                   </Text>
                 )}
                 <View style={s.modalActions}>
@@ -327,7 +427,29 @@ export default function App() {
                     onPress={saveLog}
                     disabled={!logValid}
                   >
-                    <Text style={s.primaryBtnText}>Save run</Text>
+                    <Text style={s.primaryBtnText}>{modal.type === 'edit' ? 'Save changes' : 'Save run'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+
+            {modal && modal.type === 'delete' && deleteRun && (
+              <>
+                <Text style={s.modalTitle}>Delete this run?</Text>
+                <Text style={s.muted}>
+                  {deleteRun.distance} km in {fmtTime(deleteRun.minutes)} on {deleteRun.day},{' '}
+                  {new Date(deleteRun.date).toLocaleDateString()}. This can't be undone.
+                </Text>
+                <View style={s.modalActions}>
+                  <View style={{ flex: 1 }} />
+                  <TouchableOpacity style={s.ghostBtn} onPress={closeModal}>
+                    <Text style={s.ghostBtnText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[s.primaryBtn, { backgroundColor: '#EF4444' }]}
+                    onPress={confirmDelete}
+                  >
+                    <Text style={s.primaryBtnText}>Delete</Text>
                   </TouchableOpacity>
                 </View>
               </>
@@ -417,8 +539,15 @@ const s = StyleSheet.create({
     marginBottom: 8,
     borderWidth: 1,
     borderColor: C.border,
+  },
+  runTop: { flexDirection: 'row', justifyContent: 'space-between' },
+  runActions: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
+    marginTop: 10,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
   },
   runTitle: { color: C.text, fontSize: 16, fontWeight: '700' },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: 20, alignItems: 'center' },
@@ -443,6 +572,8 @@ const s = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 18,
   },
+  inputError: { borderColor: '#F87171' },
   preview: { color: C.green, fontWeight: '700', marginTop: 12 },
+  error: { color: '#F87171', fontSize: 13, marginTop: 8 },
   modalActions: { flexDirection: 'row', alignItems: 'center', marginTop: 20 },
 });

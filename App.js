@@ -8,11 +8,15 @@ import {
   TextInput,
   StyleSheet,
   SafeAreaView,
+  Linking,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const STORAGE_KEY = 'run-planner-v1';
+const GITHUB_URL = 'https://github.com/Ayushmaan286/My_Runner';
+const WORKOUT_TYPES = ['PUSH + RUN', 'PULL + RUN', 'RUN'];
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 const C = {
@@ -29,7 +33,7 @@ const C = {
 };
 
 const emptyPlan = () =>
-  DAYS.map(() => ({ planned: null, done: false, distance: null, minutes: null, runId: null }));
+  DAYS.map(() => ({ planned: null, type: null, done: false, distance: null, minutes: null, runId: null }));
 
 // Monday = 0 ... Sunday = 6
 const todayIndex = () => (new Date().getDay() + 6) % 7;
@@ -99,6 +103,7 @@ export default function App() {
   const [modal, setModal] = useState(null); // { type: 'plan' | 'log', day } or { type: 'edit' | 'delete', runId }
   const [distInput, setDistInput] = useState('');
   const [timeInput, setTimeInput] = useState('');
+  const [typeInput, setTypeInput] = useState('RUN');
 
   // Load saved data
   useEffect(() => {
@@ -143,6 +148,7 @@ export default function App() {
 
   const openPlan = (day) => {
     setDistInput(plan[day].planned != null ? String(plan[day].planned) : '');
+    setTypeInput(plan[day].type || 'RUN');
     setModal({ type: 'plan', day });
   };
 
@@ -179,13 +185,17 @@ export default function App() {
   const savePlan = () => {
     const d = num(distInput);
     setPlan((p) =>
-      p.map((x, i) => (i === modal.day ? { ...x, planned: d && d > 0 ? d : null } : x))
+      p.map((x, i) =>
+        i === modal.day
+          ? { ...x, planned: d && d > 0 ? d : null, type: d && d > 0 ? typeInput : null }
+          : x
+      )
     );
     closeModal();
   };
 
   const clearDay = () => {
-    setPlan((p) => p.map((x, i) => (i === modal.day ? { ...x, planned: null } : x)));
+    setPlan((p) => p.map((x, i) => (i === modal.day ? { ...x, planned: null, type: null } : x)));
     closeModal();
   };
 
@@ -211,6 +221,7 @@ export default function App() {
     const run = {
       id: String(Date.now()),
       day: DAYS[day],
+      type: plan[day].type || 'RUN',
       date: new Date().toISOString(),
       distance: d,
       minutes: t,
@@ -234,8 +245,20 @@ export default function App() {
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={s.container}>
         <View style={s.wrap}>
-          <Text style={s.title}>Run Planner</Text>
-          <Text style={s.subtitle}>Plan your week. Log every run.</Text>
+          <View style={s.header}>
+            <View>
+              <Text style={s.title}>Run Planner</Text>
+              <Text style={s.subtitle}>Plan your week. </Text>
+            </View>
+            <TouchableOpacity
+              style={s.githubBtn}
+              onPress={() => Linking.openURL(GITHUB_URL)}
+              accessibilityRole="link"
+              accessibilityLabel="Open the GitHub repository"
+            >
+              <Ionicons name="logo-github" size={26} color={C.text} />
+            </TouchableOpacity>
+          </View>
 
           {/* Week summary */}
           <View style={s.card}>
@@ -276,6 +299,7 @@ export default function App() {
                   <View style={{ flex: 1 }}>
                     <View style={s.row}>
                       <Text style={s.dayName}>{name}</Text>
+                      {d.planned != null && <Text style={s.typeTag}>{d.type || 'RUN'}</Text>}
                       {isToday && <Text style={s.todayTag}>TODAY</Text>}
                     </View>
                     {d.done ? (
@@ -328,7 +352,7 @@ export default function App() {
                   <View>
                     <Text style={s.runTitle}>{r.distance} km</Text>
                     <Text style={s.muted}>
-                      {r.day} · {new Date(r.date).toLocaleDateString()}
+                      {r.type ? `${r.type} · ` : ''}{r.day} · {new Date(r.date).toLocaleDateString()}
                     </Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
@@ -357,7 +381,19 @@ export default function App() {
             {modal && modal.type === 'plan' && (
               <>
                 <Text style={s.modalTitle}>Plan {DAYS[modal.day]}</Text>
-                <Text style={s.label}>Distance (km)</Text>
+                <Text style={s.label}>Workout</Text>
+                <View style={s.typeRow}>
+                  {WORKOUT_TYPES.map((t) => (
+                    <TouchableOpacity
+                      key={t}
+                      style={[s.typeChip, typeInput === t && s.typeChipOn]}
+                      onPress={() => setTypeInput(t)}
+                    >
+                      <Text style={[s.typeChipText, typeInput === t && s.typeChipTextOn]}>{t}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <Text style={s.label}>Run distance (km)</Text>
                 <TextInput
                   style={s.input}
                   value={distInput}
@@ -474,6 +510,38 @@ const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: C.bg },
   container: { paddingVertical: 24, paddingHorizontal: 16, alignItems: 'center' },
   wrap: { width: '100%', maxWidth: 560 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  githubBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  typeRow: { flexDirection: 'row', gap: 8 },
+  typeChip: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.cardAlt,
+    alignItems: 'center',
+  },
+  typeChipOn: { borderColor: C.accent, backgroundColor: 'rgba(255,90,54,0.15)' },
+  typeChipText: { color: C.muted, fontSize: 12, fontWeight: '700' },
+  typeChipTextOn: { color: C.accent },
+  typeTag: {
+    color: C.blue,
+    fontSize: 10,
+    fontWeight: '800',
+    marginLeft: 8,
+    letterSpacing: 0.5,
+  },
   title: { color: C.text, fontSize: 32, fontWeight: '800' },
   subtitle: { color: C.muted, fontSize: 15, marginTop: 2, marginBottom: 20 },
   section: { color: C.text, fontSize: 18, fontWeight: '700', marginTop: 26, marginBottom: 10 },

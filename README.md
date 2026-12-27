@@ -14,3 +14,7 @@ Average pace is total time divided by total distance, so longer runs count for m
 - Now the completed runs can be edited or deleted.    
 - Now a precise time can be uploaded for the completed runs strictly in HH:MM:SS format.  
 
+## What v1.2 does  
+- Added a github icon on the top right corner of the app that takes you to the github repo.  
+- Now along with runs you can add your push pull workouts also.  
+

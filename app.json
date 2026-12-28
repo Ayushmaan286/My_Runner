@@ -7,11 +7,10 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0B0B0F",
     "web": {
-      "bundler": "metro"
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
     },
-    "plugins": [
-      "expo-asset",
-      "expo-font"
-    ]
+    "icon": "./assets/icon.png"
   }
 }

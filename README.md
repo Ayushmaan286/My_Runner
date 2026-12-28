@@ -18,3 +18,14 @@ Average pace is total time divided by total distance, so longer runs count for m
 - Added a github icon on the top right corner of the app that takes you to the github repo.  
 - Now along with runs you can add your push pull workouts also.  
 
+## What v2 does  
+- A side menu to plan your workout sessions (PUSH/PULL).  
+- The heading Run Planner now has a small text indicating version.  
+- Slight UI change replace the straight bar indicating mileage with a circular bar.  
+- Also shows the count of Push or Pull workout done in the whole week.  
+- A icon image.  
+
+
+
+
+

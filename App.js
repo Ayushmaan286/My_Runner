@@ -17,7 +17,6 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const STORAGE_KEY = 'run-planner-v1';
-// Put your repository link here
 const GITHUB_URL = 'https://github.com/Ayushmaan286/My_Runner';
 const WORKOUT_TYPES = ['PUSH + RUN', 'PULL + RUN', 'RUN'];
 const WORKOUT_GROUPS = ['PUSH', 'PULL'];

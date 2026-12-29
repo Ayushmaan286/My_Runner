@@ -25,6 +25,9 @@ Average pace is total time divided by total distance, so longer runs count for m
 - Also shows the count of Push or Pull workout done in the whole week.  
 - A icon image.  
 
+## What v2.1.1 does  
+- A edit button added in the log workout section.  
+- A workout changed in the logged workout section it will also be reflected in the plan section.  
 
 
 

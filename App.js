@@ -17,7 +17,8 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const STORAGE_KEY = 'run-planner-v1';
-const GITHUB_URL = 'https://github.com/Ayushmaan286/My_Runner';
+// Put your repository link here
+const GITHUB_URL = 'https://github.com/YOUR-USERNAME/YOUR-REPO';
 const WORKOUT_TYPES = ['PUSH + RUN', 'PULL + RUN', 'RUN'];
 const WORKOUT_GROUPS = ['PUSH', 'PULL'];
 const DRAWER_W = 280;
@@ -306,7 +307,13 @@ export default function App() {
   const deleteLog = modal && modal.type === 'wdelete' ? workoutLogs.find((l) => l.id === modal.logId) : null;
 
   // ---- workout logging ----
-  const toRow = (e) => ({ name: e.name, weight: e.weight == null ? '' : String(e.weight), reps: e.reps.join(',') });
+  // exId = the id of the exercise in the plan list, so edits can be written back to it
+  const toRow = (e) => ({
+    exId: e.exId || e.id,
+    name: e.name,
+    weight: e.weight == null ? '' : String(e.weight),
+    reps: e.reps.join(','),
+  });
   const openWorkoutLog = (day) => {
     const group = workoutKey(plan[day].type);
     setWRows((workouts[group] || []).map(toRow));
@@ -332,11 +339,25 @@ export default function App() {
   const saveWorkout = () => {
     if (!wValid) return;
     const exercises = wRows
-      .map((r, i) => ({ name: r.name, weight: wStatuses[i].weight, reps: wStatuses[i].reps, skip: wStatuses[i].skip }))
+      .map((r, i) => ({
+        exId: r.exId,
+        name: r.name,
+        weight: wStatuses[i].weight,
+        reps: wStatuses[i].reps,
+        skip: wStatuses[i].skip,
+      }))
       .filter((x) => !x.skip)
-      .map(({ name, weight, reps }) => ({ name, weight, reps }));
+      .map(({ exId, name, weight, reps }) => ({ exId, name, weight, reps }));
     if (modal.type === 'wedit') {
       setWorkoutLogs((l) => l.map((x) => (x.id === modal.logId ? { ...x, exercises } : x)));
+      // editing a logged workout also updates the same exercises in the Plan workout list
+      setWorkouts((all) => ({
+        ...all,
+        [modal.group]: all[modal.group].map((pe) => {
+          const ed = exercises.find((x) => (x.exId ? x.exId === pe.id : x.name === pe.name));
+          return ed ? { ...pe, weight: ed.weight, reps: ed.reps } : pe;
+        }),
+      }));
     } else {
       const log = {
         id: String(Date.now()),
@@ -419,9 +440,20 @@ export default function App() {
               )}
               {group &&
                 (d.workoutId ? (
-                  <View style={[s.donePill, { marginTop: 6 }]}>
-                    <Text style={s.donePillText}>Workout done</Text>
-                  </View>
+                  <>
+                    <View style={[s.donePill, { marginTop: 6 }]}>
+                      <Text style={s.donePillText}>Workout done</Text>
+                    </View>
+                    <TouchableOpacity
+                      style={s.ghostBtn}
+                      onPress={() => {
+                        const log = workoutLogs.find((l) => l.id === d.workoutId);
+                        if (log) openWorkoutEdit(log);
+                      }}
+                    >
+                      <Text style={s.ghostBtnText}>Edit workout</Text>
+                    </TouchableOpacity>
+                  </>
                 ) : (
                   <TouchableOpacity style={s.outlineBtn} onPress={() => openWorkoutLog(i)}>
                     <Text style={s.outlineBtnText}>Log workout</Text>
@@ -773,7 +805,9 @@ export default function App() {
                 ) : (
                   <>
                     <Text style={s.hint}>
-                      Change the weight or reps to what you actually did. Leave reps empty to skip an exercise.
+                      {modal.type === 'wedit'
+                        ? 'Change the weight or reps. Saving also updates these exercises in your Plan workout list. Leave reps empty to remove an exercise from this log.'
+                        : 'Change the weight or reps to what you actually did. Leave reps empty to skip an exercise.'}
                     </Text>
                     <ScrollView style={s.wlogScroll}>
                       {wRows.map((r, i) => (
@@ -1015,7 +1049,8 @@ function WorkoutScreen({ workouts, setWorkouts }) {
       ))}
       <Text style={s.hint}>
         Days planned as PUSH + RUN or PULL + RUN show the matching list on the Workout plan and Plan run screens.
-        Tap “Log workout” on a day to record what you actually lifted.
+        Tap “Log workout” on a day to record what you actually lifted. Editing a logged workout also updates
+        these lists.
       </Text>
 
       <Modal visible={!!modal} transparent animationType="fade" onRequestClose={close}>
